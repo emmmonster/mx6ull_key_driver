@@ -1,0 +1,1 @@
+cmd_/home/hcm/work/kmod/key/key.ko := arm-linux-gnueabihf-ld -EL -r  -T ./scripts/module-common.lds --build-id  -o /home/hcm/work/kmod/key/key.ko /home/hcm/work/kmod/key/key.o /home/hcm/work/kmod/key/key.mod.o
