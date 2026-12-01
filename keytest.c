@@ -1,44 +1,51 @@
 /*
- * 用户态测试程序：阻塞等待按键事件
+ * 用户态测试程序：读取按键事件
  *
- * 编译（在虚拟机上，用交叉工具链）：
+ * 编译：
  *   arm-linux-gnueabihf-gcc -O2 -Wall -o keytest keytest.c
  *
- * 跑（板子上）：
+ * 运行：
  *   ./keytest
- * 然后按板子上的 KEY1，每按一次打印一行。
+ *   短按（<5 秒）   打印 SHORT
+ *   按住 5 秒不松   打印 LONG（不必等松手）
  */
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <poll.h>
 #include <errno.h>
+
+#define KEY_EVT_SHORT   1
+#define KEY_EVT_LONG    2
 
 int main(int argc, char **argv)
 {
     const char *dev = (argc > 1) ? argv[1] : "/dev/mykey";
     struct pollfd pfd;
     int fd;
-    int count = 0;
+    int n_short = 0;
+    int n_long = 0;
 
     fd = open(dev, O_RDONLY);
     if (fd < 0) {
         perror("open");
         return 1;
     }
-    printf("waiting for key on %s (Ctrl-C to quit)\n", dev);
+    printf("listening on %s\n", dev);
+    printf("  short press (<5s) -> SHORT\n");
+    printf("  hold 5s           -> LONG\n");
 
     for (;;) {
+        unsigned char evt = 0;
+        ssize_t n;
         int ret;
 
         pfd.fd = fd;
         pfd.events = POLLIN;
         pfd.revents = 0;
 
-        /* 无限等待，直到驱动唤醒 */
         ret = poll(&pfd, 1, -1);
         if (ret < 0) {
             if (errno == EINTR) {
@@ -47,17 +54,25 @@ int main(int argc, char **argv)
             perror("poll");
             break;
         }
-
-        if (pfd.revents & POLLIN) {
-            int val = 0;
-            ssize_t n = read(fd, &val, sizeof(val));
-
-            if (n == (ssize_t)sizeof(val)) {
-                count += val;
-                printf("key event: +%d (total %d)\n", val, count);
-                fflush(stdout);
-            }
+        if (!(pfd.revents & POLLIN)) {
+            continue;
         }
+
+        n = read(fd, &evt, sizeof(evt));
+        if (n != (ssize_t)sizeof(evt)) {
+            continue;
+        }
+
+        if (evt == KEY_EVT_SHORT) {
+            n_short++;
+            printf("SHORT  (short=%d long=%d)\n", n_short, n_long);
+        } else if (evt == KEY_EVT_LONG) {
+            n_long++;
+            printf("LONG   (short=%d long=%d)\n", n_short, n_long);
+        } else {
+            printf("UNKNOWN event %u\n", evt);
+        }
+        fflush(stdout);
     }
 
     close(fd);
